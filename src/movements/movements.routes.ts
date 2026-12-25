@@ -1,5 +1,6 @@
 import express, { Router } from "express";
-import type { Db } from "../db.js";
+import { type Db, isRecordNotFoundError } from "../db.js";
+import { ClientError } from "../errors.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { findProduct } from "../products/find-product.js";
 import { toApiQuantity } from "../quantity.js";
@@ -29,15 +30,12 @@ export function movementRoutes(db: Db): Router {
     );
 
     const [movement] = await db.$transaction([
-      db.movement.create({
-        data: {
-          productId: product.id,
-          workerId: res.locals.session.worker.id,
-          type: "receipt",
-          quantity,
-          comment,
-        },
-        include: withWorker,
+      createMovement(db, {
+        productId: product.id,
+        workerId: res.locals.session.worker.id,
+        type: "receipt",
+        quantity,
+        comment,
       }),
       db.product.update({
         where: { id: product.id },
@@ -46,6 +44,42 @@ export function movementRoutes(db: Db): Router {
     ]);
 
     res.status(201).json(toResponse(movement));
+  });
+
+  router.post("/products/:id/issues", express.json(), async (req, res) => {
+    const product = await findProduct(db, req.params.id);
+    const { quantity, comment } = parseBody(
+      newMovementSchema(product.unit),
+      req.body,
+    );
+
+    try {
+      // The first update checks the stock level and subtracts in one statement
+      // (ADR-0003). It fails if the stock level is too low, which rolls back
+      // the transaction. Keep it a batch: other requests share the connection,
+      // and their queries can get into an interactive transaction.
+      const [, movement] = await db.$transaction([
+        db.product.update({
+          where: { id: product.id, stockLevel: { gte: quantity } },
+          data: { stockLevel: { decrement: quantity } },
+        }),
+        createMovement(db, {
+          productId: product.id,
+          workerId: res.locals.session.worker.id,
+          type: "issue",
+          quantity,
+          comment,
+        }),
+      ]);
+      res.status(201).json(toResponse(movement));
+    } catch (error) {
+      if (isRecordNotFoundError(error)) {
+        // Read again: another Movement may have changed it since `findProduct`.
+        const { stockLevel } = await findProduct(db, req.params.id);
+        throw insufficientStock(stockLevel);
+      }
+      throw error;
+    }
   });
 
   router.get("/products/:id/movements", async (req, res) => {
@@ -80,4 +114,17 @@ function toResponse(movement: MovementWithWorker) {
     createdAt,
     worker,
   };
+}
+
+/** Not awaited, so that it can be part of a batch transaction. */
+function createMovement(db: Db, data: Prisma.MovementUncheckedCreateInput) {
+  return db.movement.create({ data, include: withWorker });
+}
+
+function insufficientStock(stockLevel: bigint): ClientError {
+  return new ClientError(
+    409,
+    "INSUFFICIENT_STOCK",
+    `The Issue exceeds the stock level: ${toApiQuantity(stockLevel)} available`,
+  );
 }

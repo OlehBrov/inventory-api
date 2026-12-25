@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products, Receipts that add to their stock levels, the history of each Product, and a health check.
+Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products, Receipts and Issues that change their stock levels, the history of each Product, and a health check.
 
 Stack: TypeScript, Express, Prisma, SQLite.
 
@@ -214,6 +214,25 @@ The response is the recorded Movement:
 }
 ```
 
+`POST /products/:id/issues` records an Issue: a quantity of the Product left the stock for any reason, and its stock level falls by exactly that quantity.
+
+```json
+{ "quantity": 1.5, "comment": "Damaged" }
+```
+
+- `quantity`, `comment`, the Worker and the time follow the same rules as in a Receipt.
+- An Issue of the whole stock level is accepted and leaves `0`. A larger one is rejected as a whole and records nothing, so the stock level is never negative, also when several requests arrive at the same moment.
+- Every request records a new Issue, also when it repeats an earlier one. See [Known limitations](#known-limitations).
+
+| Status | Body or error code   | Meaning                                                                   |
+| ------ | -------------------- | ------------------------------------------------------------------------- |
+| `201`  | the Movement         | The Issue is recorded; the Movement's `type` is `issue`                   |
+| `400`  | `VALIDATION_ERROR`   | Invalid fields; `message` names them                                      |
+| `404`  | `NOT_FOUND`          | There is no such Product, or the id is not a positive integer             |
+| `409`  | `INSUFFICIENT_STOCK` | The Issue exceeds the stock level; `message` gives the available quantity |
+
+Movements cannot be changed or deleted. To correct a mistake or a duplicate, record an opposite Movement of the same quantity, with a comment that explains it: an Issue corrects a Receipt, and a Receipt corrects an Issue. If the quantity was wrong, record the right Movement too. Of these two, record the Receipt first, so that the stock level covers the Issue. Both the mistake and its correction stay in the history.
+
 `GET /products/:id/movements` shows the history of a Product: its Movements, newest first, page by page.
 
 | Query parameter | Default         | Description                                                                         |
@@ -298,8 +317,8 @@ Do not write a hash by hand: a malformed one makes login respond with `500` inst
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
 - Rate limits assume one server process without a reverse proxy. Behind a proxy, all clients would share one IP address and one limit; with several processes, each would count separately.
 - Blocking an account and changing or resetting a password are not available through the API. Until then, [block a Worker in the database](#blocking-a-worker).
-- A repeated request records a second Movement. If a response is lost, check the [Product's history](#endpoints), not its stock level, before sending the request again: another Worker's Movement can change the stock level too.
-- The unit of a Product cannot be changed. If it was chosen wrongly, create a new Product with another SKU and the right unit. To give the new Product the original SKU, first change the SKU of the wrong one with `PATCH /products/:id`.
+- A repeated request records a second Movement. If a response is lost, check the [Product's history](#endpoints), not its stock level, before sending the request again: another Worker's Movement can change the stock level too. Correct a duplicate with an [opposite Movement](#endpoints).
+- The unit of a Product cannot be changed. If it was chosen wrongly, first issue the remaining stock, then create a new Product with another SKU and the right unit. To give the new Product the original SKU, first change the SKU of the wrong one with `PATCH /products/:id`.
 - A Product cannot be deleted, so one created by mistake stays in the list.
 
 ## Decisions
