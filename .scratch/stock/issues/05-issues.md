@@ -16,3 +16,4 @@
 - [ ] An unknown Product id, or one that is not a positive integer, gives `404 NOT_FOUND`.
 - [ ] The endpoint gives `401 UNAUTHORIZED` without a valid token.
 - [ ] The README describes the endpoint and how to correct a mistake or a duplicate with an opposite Movement.
+- [ ] The README advice for a wrongly chosen unit (Known limitations) says to issue the remaining stock before creating the new Product.
