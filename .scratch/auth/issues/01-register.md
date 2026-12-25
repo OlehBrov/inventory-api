@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The first migration creates the Worker table with a unique email, and the test database helper applies migrations.
 - [ ] A valid request gives `201` with only `id` and `email`; the email is trimmed and lowercased.
