@@ -4,6 +4,7 @@ import { authenticate } from "./auth/authenticate.js";
 import type { Db } from "./db.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { healthRoutes } from "./health/health.routes.js";
+import { productRoutes } from "./products/products.routes.js";
 
 export function createApp(db: Db, jwtSecret: string): Express {
   const app = express();
@@ -15,6 +16,7 @@ export function createApp(db: Db, jwtSecret: string): Express {
   // Everything mounted from here on requires a token.
   app.use(authenticate(db, jwtSecret));
   app.use(protectedAuthRoutes(db));
+  app.use(productRoutes(db));
   app.use(notFoundHandler);
 
   app.use(errorHandler);

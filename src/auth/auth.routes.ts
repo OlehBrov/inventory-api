@@ -1,7 +1,6 @@
 import express, { Router } from "express";
-import type { Db } from "../db.js";
+import { type Db, isUniqueConstraintError } from "../db.js";
 import { ClientError } from "../errors.js";
-import { Prisma } from "../generated/prisma/client.js";
 import { parseBody } from "../validation.js";
 import { loginSchema, registrationSchema } from "./auth.schemas.js";
 import { hashPassword, verifyPassword } from "./password.js";
@@ -84,11 +83,4 @@ export function protectedAuthRoutes(db: Db): Router {
   });
 
   return router;
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2002"
-  );
 }

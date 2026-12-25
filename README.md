@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has Worker registration, login, logout and a health check.
+Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products and a health check.
 
 Stack: TypeScript, Express, Prisma, SQLite.
 
@@ -136,6 +136,36 @@ Over the limit the response is `429 TOO_MANY_REQUESTS`, for login even with corr
 | `200`  | `{"id":1,"email":"worker@example.com"}` | The token is valid                                |
 | `401`  | `UNAUTHORIZED`                          | The token is missing, invalid, expired or revoked |
 
+`POST /products` creates a Product. Its stock level starts at `0`.
+
+```json
+{ "name": "Green tea", "sku": "TEA-1", "unit": "kg" }
+```
+
+- `name` is trimmed and then has 1-200 characters. Several Products can share a name.
+- `sku` is trimmed and uppercased, and can belong to only one Product. It has 1-50 characters: Latin letters, digits, `-`, `_`, `.` and `/`.
+- `unit` is `piece`, `kg`, `l` or `m`.
+- `stockLevel` cannot be set: a request that contains it is rejected.
+
+| Status | Body or error code                                                     | Meaning                              |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------ |
+| `201`  | `{"id":1,"name":"Green tea","sku":"TEA-1","unit":"kg","stockLevel":0}` | The Product is created               |
+| `400`  | `VALIDATION_ERROR`                                                     | Invalid fields; `message` names them |
+| `409`  | `SKU_TAKEN`                                                            | Another Product has this SKU         |
+
+`GET /products` shows all Products ordered by SKU, including those with a stock level of `0`.
+
+| Status | Body                                                                                  | Meaning      |
+| ------ | ------------------------------------------------------------------------------------- | ------------ |
+| `200`  | `{"products":[{"id":1,"name":"Green tea","sku":"TEA-1","unit":"kg","stockLevel":0}]}` | All Products |
+
+`GET /products/:id` shows one Product.
+
+| Status | Body or error code                                                     | Meaning                                                       |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `200`  | `{"id":1,"name":"Green tea","sku":"TEA-1","unit":"kg","stockLevel":0}` | The Product                                                   |
+| `404`  | `NOT_FOUND`                                                            | There is no such Product, or the id is not a positive integer |
+
 ### Errors
 
 Other errors share one format:
@@ -151,7 +181,7 @@ Codes that are not specific to one endpoint (the ones about the body apply only 
 | `400`  | `INVALID_JSON`      | The body is not valid JSON                                                  |
 | `400`  | `BAD_REQUEST`       | The request is malformed in another way, e.g. an unsupported encoding       |
 | `401`  | `UNAUTHORIZED`      | A protected endpoint or an unknown path was requested without a valid token |
-| `404`  | `NOT_FOUND`         | The path does not exist                                                     |
+| `404`  | `NOT_FOUND`         | The path or the requested record does not exist                             |
 | `413`  | `PAYLOAD_TOO_LARGE` | The body is larger than 100 KB                                              |
 | `429`  | `TOO_MANY_REQUESTS` | Too many failed logins or registrations from one IP address                 |
 | `500`  | `INTERNAL_ERROR`    | Unexpected server error                                                     |
@@ -161,6 +191,7 @@ Codes that are not specific to one endpoint (the ones about the body apply only 
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
 - Rate limits assume one server process without a reverse proxy. Behind a proxy, all clients would share one IP address and one limit; with several processes, each would count separately.
 - Blocking an account and changing or resetting a password are not available through the API. Until then, delete the Worker and their sessions in the database.
+- A Product cannot be deleted, so one created by mistake stays in the list.
 
 ## Decisions
 

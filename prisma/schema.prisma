@@ -24,3 +24,21 @@ model Session {
   expiresAt DateTime
   createdAt DateTime @default(now())
 }
+
+enum Unit {
+  piece
+  kg
+  l
+  m
+}
+
+model Product {
+  id         Int      @id @default(autoincrement())
+  name       String
+  sku        String   @unique
+  unit       Unit
+  /// In thousandths of the unit (ADR-0003). The migration adds a CHECK that it
+  /// is not negative: add it again in every migration that rebuilds the table.
+  stockLevel BigInt   @default(0)
+  createdAt  DateTime @default(now())
+}

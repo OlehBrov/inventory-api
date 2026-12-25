@@ -13,3 +13,17 @@ export function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
   }
   return result.data;
 }
+
+// Prisma's Int is 32-bit: it throws for a larger number.
+const MAX_ID = 2 ** 31 - 1;
+
+/** Parses an id from a path. Gives `undefined` if no record can have it. */
+export function parseId(text: string): number | undefined {
+  const id = /^[1-9]\d*$/.test(text) ? Number(text) : undefined;
+  return id && id <= MAX_ID ? id : undefined;
+}
+
+/** Counts code points, not UTF-16 units: an emoji is one character. */
+export function countCharacters(text: string): number {
+  return [...text].length;
+}
