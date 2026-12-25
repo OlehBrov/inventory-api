@@ -3,6 +3,7 @@ import { z } from "zod";
 export interface Config {
   port: number;
   databaseUrl: string;
+  jwtSecret: string;
 }
 
 const envSchema = z.object({
@@ -10,6 +11,7 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .regex(/^file:./, "must be a SQLite file URL, e.g. file:./data/dev.db"),
+  JWT_SECRET: z.string().min(32, "must have at least 32 characters"),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -17,5 +19,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   if (!result.success) {
     throw new Error(`Invalid configuration:\n${z.prettifyError(result.error)}`);
   }
-  return { port: result.data.PORT, databaseUrl: result.data.DATABASE_URL };
+  const { PORT, DATABASE_URL, JWT_SECRET } = result.data;
+  return { port: PORT, databaseUrl: DATABASE_URL, jwtSecret: JWT_SECRET };
 }

@@ -8,8 +8,19 @@ datasource db {
 }
 
 model Worker {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
   passwordHash String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  /// SHA-256 of the token. The token itself is never stored.
+  tokenHash String   @unique
+  worker    Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workerId  Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }

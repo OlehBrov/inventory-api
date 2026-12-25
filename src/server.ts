@@ -13,10 +13,13 @@ function loadConfigOrExit(): Config {
 
 const config = loadConfigOrExit();
 
-createApp(createDb(config.databaseUrl)).listen(config.port, (error) => {
-  if (error) {
-    console.error(`Cannot listen on port ${config.port}: ${error.message}`);
-    process.exit(1);
-  }
-  console.log(`Server is listening on http://localhost:${config.port}`);
-});
+createApp(createDb(config.databaseUrl), config.jwtSecret).listen(
+  config.port,
+  (error) => {
+    if (error) {
+      console.error(`Cannot listen on port ${config.port}: ${error.message}`);
+      process.exit(1);
+    }
+    console.log(`Server is listening on http://localhost:${config.port}`);
+  },
+);

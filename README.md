@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has Worker registration and a health check.
+Inventory API for a small shop. For now it has Worker registration, login and a health check.
 
 Stack: TypeScript, Express, Prisma, SQLite.
 
@@ -11,6 +11,17 @@ Requires Node.js 24.7.0 or newer.
 ```sh
 npm install
 cp .env.example .env
+```
+
+Generate a signing secret and set it as `JWT_SECRET` in `.env`:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Then create the database and start the server:
+
+```sh
 npm run db:deploy
 npm run dev
 ```
@@ -23,10 +34,11 @@ Then open <http://localhost:3000/health>.
 
 Set in `.env` or in the environment. The server does not start if a value is invalid.
 
-| Variable       | Required | Description                                       |
-| -------------- | -------- | ------------------------------------------------- |
-| `PORT`         | no       | HTTP port, `3000` by default                      |
-| `DATABASE_URL` | yes      | SQLite file URL, for example `file:./data/dev.db` |
+| Variable       | Required | Description                                                                                          |
+| -------------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `PORT`         | no       | HTTP port, `3000` by default                                                                         |
+| `DATABASE_URL` | yes      | SQLite file URL, for example `file:./data/dev.db`                                                    |
+| `JWT_SECRET`   | yes      | Secret that signs the tokens, at least 32 characters. Keep it private. Changing it ends all sessions |
 
 ## Commands
 
@@ -44,14 +56,28 @@ Set in `.env` or in the environment. The server does not start if a value is inv
 
 ## API
 
-`GET /health` checks that the server can query the database.
+### Authentication
+
+Every endpoint requires a token unless its description says that it is public. Log in to get one and send it with each request:
+
+```
+Authorization: Bearer <token>
+```
+
+Without a valid token the response is `401 UNAUTHORIZED`, also for paths that do not exist. The response is the same whether the token is missing, invalid, expired or revoked.
+
+Endpoints are protected by default: in `src/app.ts`, everything mounted after the `authenticate` middleware requires a token without any code of its own. To make an endpoint public, mount it before the middleware.
+
+### Endpoints
+
+`GET /health` checks that the server can query the database. It is public.
 
 | Status | Body                 | Meaning                     |
 | ------ | -------------------- | --------------------------- |
 | `200`  | `{"status":"ok"}`    | Everything works            |
 | `503`  | `{"status":"error"}` | The database is unavailable |
 
-`POST /auth/register` creates a Worker account. It needs no authentication.
+`POST /auth/register` creates a Worker account. It is public.
 
 ```json
 { "email": "worker@example.com", "password": "correct horse battery" }
@@ -66,6 +92,28 @@ Set in `.env` or in the environment. The server does not start if a value is inv
 | `400`  | `VALIDATION_ERROR`                      | Invalid fields; `message` names them |
 | `409`  | `EMAIL_TAKEN`                           | The email is already registered      |
 
+`POST /auth/login` starts a session and returns its token. It is public.
+
+```json
+{ "email": "worker@example.com", "password": "correct horse battery" }
+```
+
+- The letter case of `email` and spaces around it are ignored.
+- The token works for 12 hours after login. A Worker can have several sessions at once, for example on a phone and a computer.
+
+| Status | Body or error code    | Meaning                                                    |
+| ------ | --------------------- | ---------------------------------------------------------- |
+| `200`  | `{"token":"<token>"}` | The Worker is logged in                                    |
+| `400`  | `VALIDATION_ERROR`    | Invalid fields; `message` names them                       |
+| `401`  | `INVALID_CREDENTIALS` | The email or password is wrong; which one is not disclosed |
+
+`GET /auth/me` shows the logged-in Worker.
+
+| Status | Body or error code                      | Meaning                                           |
+| ------ | --------------------------------------- | ------------------------------------------------- |
+| `200`  | `{"id":1,"email":"worker@example.com"}` | The token is valid                                |
+| `401`  | `UNAUTHORIZED`                          | The token is missing, invalid, expired or revoked |
+
 ### Errors
 
 Other errors share one format:
@@ -76,13 +124,14 @@ Other errors share one format:
 
 Codes that are not specific to one endpoint (the ones about the body apply only to endpoints that accept it):
 
-| Status | Code                | Meaning                                                               |
-| ------ | ------------------- | --------------------------------------------------------------------- |
-| `400`  | `INVALID_JSON`      | The body is not valid JSON                                            |
-| `400`  | `BAD_REQUEST`       | The request is malformed in another way, e.g. an unsupported encoding |
-| `404`  | `NOT_FOUND`         | The path does not exist                                               |
-| `413`  | `PAYLOAD_TOO_LARGE` | The body is larger than 100 KB                                        |
-| `500`  | `INTERNAL_ERROR`    | Unexpected server error                                               |
+| Status | Code                | Meaning                                                                     |
+| ------ | ------------------- | --------------------------------------------------------------------------- |
+| `400`  | `INVALID_JSON`      | The body is not valid JSON                                                  |
+| `400`  | `BAD_REQUEST`       | The request is malformed in another way, e.g. an unsupported encoding       |
+| `401`  | `UNAUTHORIZED`      | A protected endpoint or an unknown path was requested without a valid token |
+| `404`  | `NOT_FOUND`         | The path does not exist                                                     |
+| `413`  | `PAYLOAD_TOO_LARGE` | The body is larger than 100 KB                                              |
+| `500`  | `INTERNAL_ERROR`    | Unexpected server error                                                     |
 
 ## Known limitations
 

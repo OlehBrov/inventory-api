@@ -5,9 +5,8 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.js";
 import { createDb } from "../db.js";
+import { TEST_JWT_SECRET, TEST_PASSWORD } from "../test-support/auth.js";
 import { createTestDb, type TestDb } from "../test-support/test-db.js";
-
-const PASSWORD = "correct horse battery";
 
 describe("POST /auth/register", () => {
   let testDb: TestDb;
@@ -21,7 +20,7 @@ describe("POST /auth/register", () => {
   });
 
   function register(body: string | object) {
-    return request(createApp(testDb.db))
+    return request(createApp(testDb.db, TEST_JWT_SECRET))
       .post("/auth/register")
       .type("json")
       .send(body);
@@ -30,7 +29,7 @@ describe("POST /auth/register", () => {
   it("creates a Worker and responds with only the id and normalized email", async () => {
     const response = await register({
       email: "  New.Worker@Example.COM ",
-      password: PASSWORD,
+      password: TEST_PASSWORD,
     });
 
     expect(response.status).toBe(201);
@@ -41,8 +40,8 @@ describe("POST /auth/register", () => {
   });
 
   it.each([
-    ["email", "an invalid email", { email: "nope", password: PASSWORD }],
-    ["email", "a missing email", { password: PASSWORD }],
+    ["email", "an invalid email", { email: "nope", password: TEST_PASSWORD }],
+    ["email", "a missing email", { password: TEST_PASSWORD }],
     ["password", "a missing password", { email: "a@example.com" }],
     [
       "password",
@@ -82,7 +81,9 @@ describe("POST /auth/register", () => {
   });
 
   it("names every missing field when there is no body", async () => {
-    const response = await request(createApp(testDb.db)).post("/auth/register");
+    const response = await request(createApp(testDb.db, TEST_JWT_SECRET)).post(
+      "/auth/register",
+    );
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe("VALIDATION_ERROR");
@@ -100,7 +101,7 @@ describe("POST /auth/register", () => {
   });
 
   it("responds 409 when the email is taken, also in another letter case", async () => {
-    await register({ email: "taken@example.com", password: PASSWORD });
+    await register({ email: "taken@example.com", password: TEST_PASSWORD });
 
     const response = await register({
       email: "Taken@Example.com",
@@ -114,7 +115,7 @@ describe("POST /auth/register", () => {
   });
 
   it("creates one Worker when the same email is registered concurrently", async () => {
-    const body = { email: "race@example.com", password: PASSWORD };
+    const body = { email: "race@example.com", password: TEST_PASSWORD };
 
     const responses = await Promise.all([1, 2, 3, 4].map(() => register(body)));
 
@@ -128,7 +129,7 @@ describe("POST /auth/register", () => {
       .spyOn(console, "error")
       .mockImplementation(() => {});
 
-    const response = await register(`{"password":"${PASSWORD}"`);
+    const response = await register(`{"password":"${TEST_PASSWORD}"`);
 
     expect(response.status).toBe(400);
     expect(response.body).toEqual({
@@ -158,7 +159,7 @@ describe("POST /auth/register", () => {
   it("responds 400 for a body in an unsupported encoding", async () => {
     const response = await register({
       email: "encoding@example.com",
-      password: PASSWORD,
+      password: TEST_PASSWORD,
     }).set("Content-Encoding", "unknown");
 
     expect(response.status).toBe(400);
@@ -196,7 +197,7 @@ describe("POST /auth/register", () => {
   it("uses a different salt for each password", async () => {
     const emails = ["salt-1@example.com", "salt-2@example.com"];
     for (const email of emails) {
-      await register({ email, password: PASSWORD });
+      await register({ email, password: TEST_PASSWORD });
     }
 
     const workers = await testDb.db.worker.findMany({
@@ -213,9 +214,9 @@ describe("POST /auth/register", () => {
     // The file is created on connect, but it has no tables.
     const emptyDb = createDb(`file:${join(testDb.dir, "empty.db")}`);
 
-    const response = await request(createApp(emptyDb))
+    const response = await request(createApp(emptyDb, TEST_JWT_SECRET))
       .post("/auth/register")
-      .send({ email: "unlucky@example.com", password: PASSWORD });
+      .send({ email: "unlucky@example.com", password: TEST_PASSWORD });
     await emptyDb.$disconnect();
 
     expect(response.status).toBe(500);
@@ -224,7 +225,7 @@ describe("POST /auth/register", () => {
     });
     expect(consoleError).toHaveBeenCalled();
     const log = inspect(consoleError.mock.calls, { depth: null });
-    expect(log).not.toContain(PASSWORD);
+    expect(log).not.toContain(TEST_PASSWORD);
     expect(log).not.toContain("$argon2id$");
   });
 });

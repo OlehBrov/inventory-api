@@ -1,15 +1,22 @@
 import express, { type Express } from "express";
-import { authRoutes } from "./auth/auth.routes.js";
+import { protectedAuthRoutes, publicAuthRoutes } from "./auth/auth.routes.js";
+import { authenticate } from "./auth/authenticate.js";
 import type { Db } from "./db.js";
 import { errorHandler, notFoundHandler } from "./errors.js";
 import { healthRoutes } from "./health/health.routes.js";
 
-export function createApp(db: Db): Express {
+export function createApp(db: Db, jwtSecret: string): Express {
   const app = express();
 
+  // Public: works without a token.
   app.use(healthRoutes(db));
-  app.use(authRoutes(db));
+  app.use(publicAuthRoutes(db, jwtSecret));
+
+  // Everything mounted from here on requires a token.
+  app.use(authenticate(db, jwtSecret));
+  app.use(protectedAuthRoutes());
   app.use(notFoundHandler);
+
   app.use(errorHandler);
 
   return app;

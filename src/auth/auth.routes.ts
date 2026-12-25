@@ -3,10 +3,12 @@ import type { Db } from "../db.js";
 import { ClientError } from "../errors.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { parseBody } from "../validation.js";
-import { registrationSchema } from "./auth.schemas.js";
-import { hashPassword } from "./password.js";
+import { loginSchema, registrationSchema } from "./auth.schemas.js";
+import { hashPassword, verifyPassword } from "./password.js";
+import { createSession } from "./sessions.js";
 
-export function authRoutes(db: Db): Router {
+/** The auth endpoints that work without a token. */
+export function publicAuthRoutes(db: Db, jwtSecret: string): Router {
   const router = Router();
 
   router.post("/auth/register", express.json(), async (req, res) => {
@@ -30,6 +32,37 @@ export function authRoutes(db: Db): Router {
       }
       throw error;
     }
+  });
+
+  router.post("/auth/login", express.json(), async (req, res) => {
+    const { email, password } = parseBody(loginSchema, req.body);
+
+    const worker = await db.worker.findUnique({ where: { email } });
+    const isPasswordCorrect = await verifyPassword(
+      password,
+      worker?.passwordHash,
+    );
+    if (!worker || !isPasswordCorrect) {
+      throw new ClientError(
+        401,
+        "INVALID_CREDENTIALS",
+        "Email or password is incorrect",
+      );
+    }
+
+    res.json({ token: await createSession(db, jwtSecret, worker.id) });
+  });
+
+  return router;
+}
+
+/** The auth endpoints for a logged-in Worker: mount after `authenticate`. */
+export function protectedAuthRoutes(): Router {
+  const router = Router();
+
+  router.get("/auth/me", (_req, res) => {
+    const { id, email } = res.locals.worker;
+    res.json({ id, email });
   });
 
   return router;

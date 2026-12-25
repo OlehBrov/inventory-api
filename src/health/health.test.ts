@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../app.js";
 import { createDb } from "../db.js";
+import { TEST_JWT_SECRET } from "../test-support/auth.js";
 import { createTestDb, type TestDb } from "../test-support/test-db.js";
 
 describe("GET /health", () => {
@@ -17,7 +18,9 @@ describe("GET /health", () => {
   });
 
   it("responds 200 when the database is available", async () => {
-    const response = await request(createApp(testDb.db)).get("/health");
+    const response = await request(createApp(testDb.db, TEST_JWT_SECRET)).get(
+      "/health",
+    );
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: "ok" });
@@ -32,7 +35,9 @@ describe("GET /health", () => {
       `file:${join(testDb.dir, "missing-dir", "test.db")}`,
     );
 
-    const response = await request(createApp(brokenDb)).get("/health");
+    const response = await request(createApp(brokenDb, TEST_JWT_SECRET)).get(
+      "/health",
+    );
 
     expect(response.status).toBe(503);
     expect(response.body).toEqual({ status: "error" });
