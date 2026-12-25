@@ -14,7 +14,7 @@ export function createApp(db: Db, jwtSecret: string): Express {
 
   // Everything mounted from here on requires a token.
   app.use(authenticate(db, jwtSecret));
-  app.use(protectedAuthRoutes());
+  app.use(protectedAuthRoutes(db));
   app.use(notFoundHandler);
 
   app.use(errorHandler);

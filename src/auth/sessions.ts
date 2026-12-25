@@ -5,9 +5,9 @@ import type { Db } from "../db.js";
 const ALGORITHM = "HS256";
 const SESSION_LIFETIME_SECONDS = 12 * 60 * 60;
 
-export interface SessionWorker {
+export interface Session {
   id: number;
-  email: string;
+  worker: { id: number; email: string };
 }
 
 /** Starts a session for a Worker, deletes expired ones, returns the token. */
@@ -43,21 +43,26 @@ export async function createSession(
   return token;
 }
 
-/** Finds the Worker whose active session the token belongs to, if any. */
-export async function findSessionWorker(
+/** Finds the active session that the token belongs to, if any. */
+export async function findSession(
   db: Db,
   jwtSecret: string,
   token: string,
-): Promise<SessionWorker | undefined> {
+): Promise<Session | null> {
   if (!(await isGenuineAndUnexpired(token, jwtSecret))) {
-    return undefined;
+    return null;
   }
   // Logout deletes the session, so a valid signature is not enough (ADR-0002).
-  const session = await db.session.findUnique({
+  return db.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    select: { worker: { select: { id: true, email: true } } },
+    select: { id: true, worker: { select: { id: true, email: true } } },
   });
-  return session?.worker;
+}
+
+/** Ends a session, so that its token stops working at once. */
+export async function deleteSession(db: Db, sessionId: number): Promise<void> {
+  // Unlike `delete`, does not fail if a simultaneous logout was faster.
+  await db.session.deleteMany({ where: { id: sessionId } });
 }
 
 async function isGenuineAndUnexpired(

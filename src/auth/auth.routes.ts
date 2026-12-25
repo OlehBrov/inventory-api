@@ -5,7 +5,7 @@ import { Prisma } from "../generated/prisma/client.js";
 import { parseBody } from "../validation.js";
 import { loginSchema, registrationSchema } from "./auth.schemas.js";
 import { hashPassword, verifyPassword } from "./password.js";
-import { createSession } from "./sessions.js";
+import { createSession, deleteSession } from "./sessions.js";
 
 /** The auth endpoints that work without a token. */
 export function publicAuthRoutes(db: Db, jwtSecret: string): Router {
@@ -57,12 +57,17 @@ export function publicAuthRoutes(db: Db, jwtSecret: string): Router {
 }
 
 /** The auth endpoints for a logged-in Worker: mount after `authenticate`. */
-export function protectedAuthRoutes(): Router {
+export function protectedAuthRoutes(db: Db): Router {
   const router = Router();
 
   router.get("/auth/me", (_req, res) => {
-    const { id, email } = res.locals.worker;
+    const { id, email } = res.locals.session.worker;
     res.json({ id, email });
+  });
+
+  router.post("/auth/logout", async (_req, res) => {
+    await deleteSession(db, res.locals.session.id);
+    res.status(204).end();
   });
 
   return router;

@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has Worker registration, login and a health check.
+Inventory API for a small shop. For now it has Worker registration, login, logout and a health check.
 
 Stack: TypeScript, Express, Prisma, SQLite.
 
@@ -107,6 +107,13 @@ Endpoints are protected by default: in `src/app.ts`, everything mounted after th
 | `400`  | `VALIDATION_ERROR`    | Invalid fields; `message` names them                       |
 | `401`  | `INVALID_CREDENTIALS` | The email or password is wrong; which one is not disclosed |
 
+`POST /auth/logout` ends the current session, so its token stops working at once. The Worker's other sessions continue. The request needs no body.
+
+| Status | Body or error code | Meaning                                           |
+| ------ | ------------------ | ------------------------------------------------- |
+| `204`  | empty              | The Worker is logged out                          |
+| `401`  | `UNAUTHORIZED`     | The token is missing, invalid, expired or revoked |
+
 `GET /auth/me` shows the logged-in Worker.
 
 | Status | Body or error code                      | Meaning                                           |
@@ -136,6 +143,7 @@ Codes that are not specific to one endpoint (the ones about the body apply only 
 ## Known limitations
 
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
+- Blocking an account and changing or resetting a password are not available through the API. Until then, delete the Worker and their sessions in the database.
 
 ## Decisions
 
