@@ -10,6 +10,35 @@ import {
 } from "../test-support/auth.js";
 import { createTestDb, type TestDb } from "../test-support/test-db.js";
 
+/** Rejected both for a new Product and for an update. */
+const invalidNamesAndSkus: [field: string, name: string, body: object][] = [
+  ["name", "a name of only spaces", { name: "   " }],
+  ["name", "a 201-character name", { name: "a".repeat(201) }],
+  ["name", "a name that is not a string", { name: 1 }],
+  ["sku", "a SKU of only spaces", { sku: "   " }],
+  ["sku", "a 51-character SKU", { sku: "A".repeat(51) }],
+  ["sku", "a Cyrillic letter in the SKU", { sku: "TEА-1" }],
+  ["sku", "an inner space in the SKU", { sku: "TEA 1" }],
+  // These become Latin letters when uppercased: "I", "S" and "SS".
+  ["sku", "a dotless i in the SKU", { sku: "ı" }],
+  ["sku", "a long s in the SKU", { sku: "ſ" }],
+  ["sku", "a sharp s in the SKU", { sku: "ß" }],
+];
+
+const unknownIds = [
+  "999",
+  "0",
+  "-1",
+  "1.5",
+  "1e0",
+  "0x1",
+  "%201",
+  "abc",
+  // Larger than Prisma's 32-bit Int, and than a safe integer.
+  "2147483648",
+  "99999999999999999999",
+];
+
 describe("Products", () => {
   let testDb: TestDb;
   let app: Express;
@@ -29,6 +58,13 @@ describe("Products", () => {
   function createProduct(body: object) {
     return request(app)
       .post("/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send(body);
+  }
+
+  function updateProduct(id: number | string, body: object) {
+    return request(app)
+      .patch(`/products/${id}`)
       .set("Authorization", `Bearer ${token}`)
       .send(body);
   }
@@ -89,18 +125,8 @@ describe("Products", () => {
 
     it.each([
       ["name", "a missing name", { name: undefined }],
-      ["name", "a name of only spaces", { name: "   " }],
-      ["name", "a 201-character name", { name: "a".repeat(201) }],
-      ["name", "a name that is not a string", { name: 1 }],
       ["sku", "a missing SKU", { sku: undefined }],
-      ["sku", "a SKU of only spaces", { sku: "   " }],
-      ["sku", "a 51-character SKU", { sku: "A".repeat(51) }],
-      ["sku", "a Cyrillic letter in the SKU", { sku: "TEА-1" }],
-      ["sku", "an inner space in the SKU", { sku: "TEA 1" }],
-      // These become Latin letters when uppercased: "I", "S" and "SS".
-      ["sku", "a dotless i in the SKU", { sku: "ı" }],
-      ["sku", "a long s in the SKU", { sku: "ſ" }],
-      ["sku", "a sharp s in the SKU", { sku: "ß" }],
+      ...invalidNamesAndSkus,
       ["unit", "a missing unit", { unit: undefined }],
       ["unit", "an unknown unit", { unit: "box" }],
       ["unit", "a unit in another letter case", { unit: "KG" }],
@@ -214,19 +240,7 @@ describe("Products", () => {
       });
     });
 
-    it.each([
-      "999",
-      "0",
-      "-1",
-      "1.5",
-      "1e0",
-      "0x1",
-      "%201",
-      "abc",
-      // Larger than Prisma's 32-bit Int, and than a safe integer.
-      "2147483648",
-      "99999999999999999999",
-    ])("responds 404 for the id %s", async (id) => {
+    it.each(unknownIds)("responds 404 for the id %s", async (id) => {
       // Has the id 1, which a lenient parser would find for some of these.
       await createProduct({ name: "Tea", sku: "TEA-1", unit: "kg" });
 
@@ -239,10 +253,109 @@ describe("Products", () => {
     });
   });
 
+  describe("PATCH /products/:id", () => {
+    const original = { name: "Tea", sku: "TEA-1", unit: "kg", stockLevel: 0 };
+    let id: number;
+
+    beforeEach(async () => {
+      const { name, sku, unit } = original;
+      const response = await createProduct({ name, sku, unit });
+      id = response.body.id;
+    });
+
+    it.each([
+      ["the name", { name: "Green tea" }],
+      ["the SKU", { sku: "TEA-2" }],
+      ["both", { name: "Green tea", sku: "TEA-2" }],
+    ])("changes %s and keeps the rest", async (_case, fields) => {
+      const response = await updateProduct(id, fields);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ id, ...original, ...fields });
+      const saved = await get(`/products/${id}`);
+      expect(saved.body).toEqual({ id, ...original, ...fields });
+    });
+
+    it("trims the name and SKU and uppercases the SKU", async () => {
+      const response = await updateProduct(id, {
+        name: "  Зелений чай  ",
+        sku: "  az-09_a.b/c ",
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({
+        name: "Зелений чай",
+        sku: "AZ-09_A.B/C",
+      });
+    });
+
+    it.each([
+      ...invalidNamesAndSkus,
+      ["name", "a name of null", { name: null }],
+      ["body", "neither a name nor a SKU", {}],
+      ["body", "only an unknown field", { colour: "green" }],
+      ["unit", "a unit", { name: "Green tea", unit: "piece" }],
+      ["unit", "the current unit", { name: "Green tea", unit: "kg" }],
+      ["unit", "only a unit", { unit: "piece" }],
+      ["stockLevel", "a stock level", { name: "Green tea", stockLevel: 5 }],
+      ["stockLevel", "only a stock level", { stockLevel: 5 }],
+    ])(
+      "responds 400 naming %s for %s, and changes nothing",
+      async (field, _case, fields) => {
+        const response = await updateProduct(id, fields);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: expect.stringMatching(new RegExp(`^${field}: [^;]+$`)),
+          },
+        });
+        const saved = await get(`/products/${id}`);
+        expect(saved.body).toEqual({ id, ...original });
+      },
+    );
+
+    it("responds 409 for another Product's SKU, and changes nothing", async () => {
+      await createProduct({ name: "Coffee", sku: "COF-1", unit: "kg" });
+
+      const response = await updateProduct(id, {
+        name: "Green tea",
+        sku: "cof-1",
+      });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual({
+        error: { code: "SKU_TAKEN", message: "Another Product has this SKU" },
+      });
+      const saved = await get(`/products/${id}`);
+      expect(saved.body).toEqual({ id, ...original });
+    });
+
+    it("accepts the Product's own current SKU", async () => {
+      const response = await updateProduct(id, { sku: "tea-1" });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ id, ...original });
+    });
+
+    it.each(unknownIds)("responds 404 for the id %s", async (unknownId) => {
+      const response = await updateProduct(unknownId, { name: "Green tea" });
+
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({
+        error: { code: "NOT_FOUND", message: "Product not found" },
+      });
+      const saved = await get(`/products/${id}`);
+      expect(saved.body).toEqual({ id, ...original });
+    });
+  });
+
   it.each([
     ["post", "/products"],
     ["get", "/products"],
     ["get", "/products/1"],
+    ["patch", "/products/1"],
   ] as const)("rejects an anonymous %s %s", async (method, path) => {
     const response = await request(app)[method](path);
 

@@ -30,3 +30,16 @@ export const newProductSchema = z.object({
   // Rejected instead of silently ignored: only a Movement changes it.
   stockLevel: z.never("cannot be set").optional(),
 });
+
+export const productUpdateSchema = z
+  .object({
+    name: nameSchema.optional(),
+    sku: skuSchema.optional(),
+    // Rejected instead of silently ignored.
+    unit: z.never("cannot be changed").optional(),
+    stockLevel: z.never("cannot be changed").optional(),
+  })
+  .refine(
+    ({ name, sku }) => name !== undefined || sku !== undefined,
+    "must contain name or sku",
+  );

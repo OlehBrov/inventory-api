@@ -166,6 +166,23 @@ Over the limit the response is `429 TOO_MANY_REQUESTS`, for login even with corr
 | `200`  | `{"id":1,"name":"Green tea","sku":"TEA-1","unit":"kg","stockLevel":0}` | The Product                                                   |
 | `404`  | `NOT_FOUND`                                                            | There is no such Product, or the id is not a positive integer |
 
+`PATCH /products/:id` changes the name or SKU of a Product, or both.
+
+```json
+{ "name": "Green tea", "sku": "TEA-1" }
+```
+
+- At least one of `name` and `sku` is required. A field that is not sent keeps its value.
+- `name` and `sku` follow the same rules as when creating a Product. The Product's own current SKU is accepted.
+- `unit` and `stockLevel` cannot be changed: a request that contains either is rejected and changes nothing. If the unit was chosen wrongly, see [Known limitations](#known-limitations).
+
+| Status | Body or error code                                                     | Meaning                                                       |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `200`  | `{"id":1,"name":"Green tea","sku":"TEA-1","unit":"kg","stockLevel":0}` | The updated Product                                           |
+| `400`  | `VALIDATION_ERROR`                                                     | Invalid fields; `message` names them                          |
+| `404`  | `NOT_FOUND`                                                            | There is no such Product, or the id is not a positive integer |
+| `409`  | `SKU_TAKEN`                                                            | Another Product has this SKU                                  |
+
 ### Errors
 
 Other errors share one format:
@@ -191,6 +208,7 @@ Codes that are not specific to one endpoint (the ones about the body apply only 
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
 - Rate limits assume one server process without a reverse proxy. Behind a proxy, all clients would share one IP address and one limit; with several processes, each would count separately.
 - Blocking an account and changing or resetting a password are not available through the API. Until then, delete the Worker and their sessions in the database.
+- The unit of a Product cannot be changed. If it was chosen wrongly, create a new Product with another SKU and the right unit. To give the new Product the original SKU, first change the SKU of the wrong one with `PATCH /products/:id`.
 - A Product cannot be deleted, so one created by mistake stays in the list.
 
 ## Decisions
