@@ -8,11 +8,12 @@ datasource db {
 }
 
 model Worker {
-  id           Int       @id @default(autoincrement())
-  email        String    @unique
+  id           Int        @id @default(autoincrement())
+  email        String     @unique
   passwordHash String
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime   @default(now())
   sessions     Session[]
+  movements    Movement[]
 }
 
 model Session {
@@ -33,12 +34,35 @@ enum Unit {
 }
 
 model Product {
-  id         Int      @id @default(autoincrement())
+  id         Int        @id @default(autoincrement())
   name       String
-  sku        String   @unique
+  sku        String     @unique
   unit       Unit
   /// In thousandths of the unit (ADR-0003). The migration adds a CHECK that it
   /// is not negative: add it again in every migration that rebuilds the table.
-  stockLevel BigInt   @default(0)
-  createdAt  DateTime @default(now())
+  stockLevel BigInt     @default(0)
+  createdAt  DateTime   @default(now())
+  movements  Movement[]
+}
+
+enum MovementType {
+  receipt
+  issue
+}
+
+/// Never changed or deleted (ADR-0003).
+model Movement {
+  id        Int          @id @default(autoincrement())
+  product   Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productId Int
+  worker    Worker       @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  workerId  Int
+  type      MovementType
+  /// In thousandths of the unit (ADR-0003). The migration adds a CHECK that it
+  /// is positive: add it again in every migration that rebuilds the table.
+  quantity  BigInt
+  comment   String?
+  createdAt DateTime     @default(now())
+
+  @@index([productId, id])
 }

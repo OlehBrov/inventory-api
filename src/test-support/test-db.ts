@@ -8,6 +8,7 @@ import { createDb, type Db } from "../db.js";
 export interface TestDb {
   db: Db;
   dir: string;
+  file: string;
   cleanup: () => Promise<void>;
 }
 
@@ -21,6 +22,7 @@ export async function createTestDb(): Promise<TestDb> {
   return {
     db,
     dir,
+    file,
     cleanup: async () => {
       await db.$disconnect();
       await rm(dir, { recursive: true, force: true });

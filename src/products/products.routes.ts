@@ -8,6 +8,7 @@ import { ClientError } from "../errors.js";
 import type { Product } from "../generated/prisma/client.js";
 import { toApiQuantity } from "../quantity.js";
 import { parseBody, parseId } from "../validation.js";
+import { findProduct, productNotFound } from "./find-product.js";
 import { newProductSchema, productUpdateSchema } from "./products.schemas.js";
 
 /** The Product endpoints: mount after `authenticate`. */
@@ -34,12 +35,7 @@ export function productRoutes(db: Db): Router {
   });
 
   router.get("/products/:id", async (req, res) => {
-    const id = parseId(req.params.id);
-    const product = id && (await db.product.findUnique({ where: { id } }));
-    if (!product) {
-      throw productNotFound();
-    }
-    res.json(toResponse(product));
+    res.json(toResponse(await findProduct(db, req.params.id)));
   });
 
   router.patch("/products/:id", express.json(), async (req, res) => {
@@ -71,10 +67,6 @@ export function productRoutes(db: Db): Router {
 
 function skuTaken(): ClientError {
   return new ClientError(409, "SKU_TAKEN", "Another Product has this SKU");
-}
-
-function productNotFound(): ClientError {
-  return new ClientError(404, "NOT_FOUND", "Product not found");
 }
 
 function toResponse({ id, name, sku, unit, stockLevel }: Product) {

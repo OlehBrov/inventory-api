@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products and a health check.
+Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products, Receipts that add to their stock levels, and a health check.
 
 Stack: TypeScript, Express, Prisma, SQLite.
 
@@ -183,6 +183,37 @@ Over the limit the response is `429 TOO_MANY_REQUESTS`, for login even with corr
 | `404`  | `NOT_FOUND`                                                            | There is no such Product, or the id is not a positive integer |
 | `409`  | `SKU_TAKEN`                                                            | Another Product has this SKU                                  |
 
+`POST /products/:id/receipts` records a Receipt: a quantity of the Product came in, and its stock level grows by exactly that quantity.
+
+```json
+{ "quantity": 1.5, "comment": "Invoice 42" }
+```
+
+- `quantity` is a number in the Product's unit, greater than 0 and at most 1,000,000. It can have up to 3 decimal places, or none if the unit is `piece`. Any other quantity is rejected, not rounded.
+- `comment` is optional. It is trimmed and then has at most 500 characters. An empty one is saved as `null`.
+- The Worker is the logged-in one and the time is the server's. The request cannot set them: such fields are ignored.
+- To enter the opening stock, the goods already on the shelves when you start using the system, create each Product and record its quantity as a Receipt with a comment such as `Opening stock`.
+- Every request records a new Receipt, also when it repeats an earlier one. See [Known limitations](#known-limitations).
+
+| Status | Body or error code | Meaning                                                       |
+| ------ | ------------------ | ------------------------------------------------------------- |
+| `201`  | the Movement       | The Receipt is recorded                                       |
+| `400`  | `VALIDATION_ERROR` | Invalid fields; `message` names them                          |
+| `404`  | `NOT_FOUND`        | There is no such Product, or the id is not a positive integer |
+
+The response is the recorded Movement:
+
+```json
+{
+  "id": 1,
+  "type": "receipt",
+  "quantity": 1.5,
+  "comment": "Invoice 42",
+  "createdAt": "2026-01-01T08:00:00.000Z",
+  "worker": { "id": 1, "email": "worker@example.com" }
+}
+```
+
 ### Errors
 
 Other errors share one format:
@@ -203,11 +234,38 @@ Codes that are not specific to one endpoint (the ones about the body apply only 
 | `429`  | `TOO_MANY_REQUESTS` | Too many failed logins or registrations from one IP address                 |
 | `500`  | `INTERNAL_ERROR`    | Unexpected server error                                                     |
 
+## Blocking a Worker
+
+Do not delete the Worker: the database refuses to delete one who has recorded Movements. Instead, replace their password hash with a random one that matches no known password, then delete their sessions. Save this as `block-worker.sql`, with the Worker's email in lower case in both places:
+
+```sql
+UPDATE "Worker"
+SET "passwordHash" = '$argon2id$v=19$m=19456,t=2,p=1$'
+  || hex(randomblob(16)) || '$' || hex(randomblob(32))
+WHERE "email" = 'worker@example.com';
+
+DELETE FROM "Session"
+WHERE "workerId" = (
+  SELECT "id" FROM "Worker" WHERE "email" = 'worker@example.com'
+);
+```
+
+Then run it on the database from `DATABASE_URL`:
+
+```sh
+npx prisma db execute --file block-worker.sql
+```
+
+The Worker's tokens then give `401 UNAUTHORIZED` and login gives `401 INVALID_CREDENTIALS`. The command does not report whether it found the Worker, so check the email carefully.
+
+Do not write a hash by hand: a malformed one makes login respond with `500` instead of `401`.
+
 ## Known limitations
 
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
 - Rate limits assume one server process without a reverse proxy. Behind a proxy, all clients would share one IP address and one limit; with several processes, each would count separately.
-- Blocking an account and changing or resetting a password are not available through the API. Until then, delete the Worker and their sessions in the database.
+- Blocking an account and changing or resetting a password are not available through the API. Until then, [block a Worker in the database](#blocking-a-worker).
+- A repeated request records a second Movement. If a response is lost, check the Product's stock level before sending the request again.
 - The unit of a Product cannot be changed. If it was chosen wrongly, create a new Product with another SKU and the right unit. To give the new Product the original SKU, first change the SKU of the wrong one with `PATCH /products/:id`.
 - A Product cannot be deleted, so one created by mistake stays in the list.
 

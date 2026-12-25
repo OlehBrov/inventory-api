@@ -9,6 +9,7 @@ import {
   TEST_JWT_SECRET,
 } from "../test-support/auth.js";
 import { createTestDb, type TestDb } from "../test-support/test-db.js";
+import { unknownIds } from "../test-support/unknown-ids.js";
 
 /** Rejected both for a new Product and for an update. */
 const invalidNamesAndSkus: [field: string, name: string, body: object][] = [
@@ -23,20 +24,6 @@ const invalidNamesAndSkus: [field: string, name: string, body: object][] = [
   ["sku", "a dotless i in the SKU", { sku: "ı" }],
   ["sku", "a long s in the SKU", { sku: "ſ" }],
   ["sku", "a sharp s in the SKU", { sku: "ß" }],
-];
-
-const unknownIds = [
-  "999",
-  "0",
-  "-1",
-  "1.5",
-  "1e0",
-  "0x1",
-  "%201",
-  "abc",
-  // Larger than Prisma's 32-bit Int, and than a safe integer.
-  "2147483648",
-  "99999999999999999999",
 ];
 
 describe("Products", () => {
