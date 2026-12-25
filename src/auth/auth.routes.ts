@@ -14,49 +14,57 @@ export function publicAuthRoutes(db: Db, jwtSecret: string): Router {
 
   // Each limiter comes first, so that a limited request costs no parsing or
   // password hashing and one with a malformed body still counts.
-  router.post("/auth/register", limitRegistrations(), express.json());
-  router.post("/auth/register", async (req, res) => {
-    const { email, password } = parseBody(registrationSchema, req.body);
+  router.post(
+    "/auth/register",
+    limitRegistrations(),
+    express.json(),
+    async (req, res) => {
+      const { email, password } = parseBody(registrationSchema, req.body);
 
-    const passwordHash = await hashPassword(password);
+      const passwordHash = await hashPassword(password);
 
-    try {
-      const worker = await db.worker.create({
-        data: { email, passwordHash },
-        select: { id: true, email: true },
-      });
-      res.status(201).json(worker);
-    } catch (error) {
-      if (isUniqueConstraintError(error)) {
+      try {
+        const worker = await db.worker.create({
+          data: { email, passwordHash },
+          select: { id: true, email: true },
+        });
+        res.status(201).json(worker);
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          throw new ClientError(
+            409,
+            "EMAIL_TAKEN",
+            "Email is already registered",
+          );
+        }
+        throw error;
+      }
+    },
+  );
+
+  router.post(
+    "/auth/login",
+    limitFailedLogins(),
+    express.json(),
+    async (req, res) => {
+      const { email, password } = parseBody(loginSchema, req.body);
+
+      const worker = await db.worker.findUnique({ where: { email } });
+      const isPasswordCorrect = await verifyPassword(
+        password,
+        worker?.passwordHash,
+      );
+      if (!worker || !isPasswordCorrect) {
         throw new ClientError(
-          409,
-          "EMAIL_TAKEN",
-          "Email is already registered",
+          401,
+          "INVALID_CREDENTIALS",
+          "Email or password is incorrect",
         );
       }
-      throw error;
-    }
-  });
 
-  router.post("/auth/login", limitFailedLogins(), express.json());
-  router.post("/auth/login", async (req, res) => {
-    const { email, password } = parseBody(loginSchema, req.body);
-
-    const worker = await db.worker.findUnique({ where: { email } });
-    const isPasswordCorrect = await verifyPassword(
-      password,
-      worker?.passwordHash,
-    );
-    if (!worker || !isPasswordCorrect) {
-      throw new ClientError(
-        401,
-        "INVALID_CREDENTIALS",
-        "Email or password is incorrect",
-      );
-    }
-
-    res.json({ token: await createSession(db, jwtSecret, worker.id) });
-  });
+      res.json({ token: await createSession(db, jwtSecret, worker.id) });
+    },
+  );
 
   return router;
 }

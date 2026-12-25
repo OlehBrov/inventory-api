@@ -72,14 +72,14 @@ Endpoints are protected by default: in `src/app.ts`, everything mounted after th
 
 Login and registration are limited for each IP address, separately from each other. Other endpoints are not limited.
 
-| Endpoint              | Limit                            | What counts                          |
-| --------------------- | -------------------------------- | ------------------------------------ |
-| `POST /auth/login`    | 10 failed attempts in 15 minutes | Only `INVALID_CREDENTIALS` responses |
-| `POST /auth/register` | 10 requests in an hour           | Every request, whatever its outcome  |
+| Endpoint              | Limit                            | What counts                                                              |
+| --------------------- | -------------------------------- | ------------------------------------------------------------------------ |
+| `POST /auth/login`    | 10 failed attempts in 15 minutes | Every request, until it gets a response other than `INVALID_CREDENTIALS` |
+| `POST /auth/register` | 10 requests in an hour           | Every request, whatever its outcome                                      |
 
 Over the limit the response is `429 TOO_MANY_REQUESTS`, for login even with correct credentials, until the window ends. The window starts with the first request and does not move.
 
-- Login requests still in progress also count until they finish, so more than 10 at the same moment from one address can be limited. So do requests that the client aborts.
+- Successful logins and other errors therefore do not use up the login limit. Requests still in progress do, so more than 10 logins at the same moment from one address can be limited. Requests that the client aborts get no response and keep counting.
 - IPv6 addresses in the same /56 network share one limit.
 - The counters are kept in the memory of the server process: a restart resets them.
 

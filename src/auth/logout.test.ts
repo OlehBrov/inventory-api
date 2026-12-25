@@ -1,20 +1,14 @@
 import type { Express } from "express";
-import request, { type Response } from "supertest";
+import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app.js";
 import {
+  expectUnauthorized,
   logIn,
   registerWorker,
   TEST_JWT_SECRET,
 } from "../test-support/auth.js";
 import { createTestDb, type TestDb } from "../test-support/test-db.js";
-
-function expectUnauthorized(response: Response) {
-  expect(response.status).toBe(401);
-  expect(response.body).toEqual({
-    error: { code: "UNAUTHORIZED", message: "Authentication is required" },
-  });
-}
 
 describe("POST /auth/logout", () => {
   let testDb: TestDb;

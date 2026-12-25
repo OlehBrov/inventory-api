@@ -25,6 +25,7 @@ vi.mock("node:crypto", async (importOriginal) => {
 });
 
 const MINUTE_MS = 60 * 1000;
+const WRONG_PASSWORD = "wrong passphrase";
 
 function expectTooManyRequests(response: Response) {
   expect(response.status).toBe(429);
@@ -77,12 +78,15 @@ describe("rate limits", () => {
     }
   }
 
-  async function exhaustLoginLimit() {
-    const credentials = { email: newEmail(), password: "wrong passphrase" };
-    for (let i = 0; i < 10; i++) {
-      await post("/auth/login", credentials).expect(401);
+  function failLogin() {
+    return post("/auth/login", { email: newEmail(), password: WRONG_PASSWORD });
+  }
+
+  async function failLogins(count: number) {
+    for (let i = 0; i < count; i++) {
+      const response = await failLogin().expect(401);
+      expect(response.body.error.code).toBe("INVALID_CREDENTIALS");
     }
-    expectTooManyRequests(await post("/auth/login", credentials));
   }
 
   async function expectOtherEndpointsToWork() {
@@ -143,7 +147,6 @@ describe("rate limits", () => {
   });
 
   describe("POST /auth/login", () => {
-    const WRONG_PASSWORD = "wrong passphrase";
     let email: string;
 
     beforeEach(async () => {
@@ -153,13 +156,6 @@ describe("rate limits", () => {
 
     function login(password: string) {
       return post("/auth/login", { email, password });
-    }
-
-    async function failLogins(count: number) {
-      for (let i = 0; i < count; i++) {
-        const response = await login(WRONG_PASSWORD).expect(401);
-        expect(response.body.error.code).toBe("INVALID_CREDENTIALS");
-      }
     }
 
     it("responds 429 after 10 failed logins, even with correct credentials", async () => {
@@ -230,7 +226,7 @@ describe("rate limits", () => {
 
     it("counts concurrent failed logins, so that a burst cannot exceed the limit", async () => {
       const responses = await Promise.all(
-        Array.from({ length: 15 }, () => login(WRONG_PASSWORD)),
+        Array.from({ length: 15 }, failLogin),
       );
 
       const statuses = responses.map(({ status }) => status).sort();
@@ -260,7 +256,8 @@ describe("rate limits", () => {
   });
 
   it("limits only login when the login limit is used up", async () => {
-    await exhaustLoginLimit();
+    await failLogins(10);
+    expectTooManyRequests(await failLogin());
 
     await register().expect(201);
     await expectOtherEndpointsToWork();
@@ -285,7 +282,8 @@ describe("rate limits", () => {
 
   it("keeps separate counters for each app instance", async () => {
     await exhaustRegistrationLimit();
-    await exhaustLoginLimit();
+    await failLogins(10);
+    expectTooManyRequests(await failLogin());
 
     app = createApp(testDb.db, TEST_JWT_SECRET);
 

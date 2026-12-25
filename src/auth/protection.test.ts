@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import express, { type Express } from "express";
 import { type JWTPayload, SignJWT, UnsecuredJWT } from "jose";
-import request, { type Response } from "supertest";
+import request from "supertest";
 import {
   afterAll,
   afterEach,
@@ -15,6 +15,7 @@ import {
 } from "vitest";
 import { createApp } from "../app.js";
 import {
+  expectUnauthorized,
   logIn,
   registerWorker,
   TEST_JWT_SECRET,
@@ -23,13 +24,6 @@ import {
 import { createTestDb, type TestDb } from "../test-support/test-db.js";
 
 const HOUR_MS = 60 * 60 * 1000;
-
-function expectUnauthorized(response: Response) {
-  expect(response.status).toBe(401);
-  expect(response.body).toEqual({
-    error: { code: "UNAUTHORIZED", message: "Authentication is required" },
-  });
-}
 
 describe("protection by default", () => {
   let testDb: TestDb;
