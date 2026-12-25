@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products, Receipts that add to their stock levels, and a health check.
+Inventory API for a small shop. For now it has Worker registration, login, logout, a list of Products, Receipts that add to their stock levels, the history of each Product, and a health check.
 
 Stack: TypeScript, Express, Prisma, SQLite.
 
@@ -214,6 +214,39 @@ The response is the recorded Movement:
 }
 ```
 
+`GET /products/:id/movements` shows the history of a Product: its Movements, newest first, page by page.
+
+| Query parameter | Default         | Description                                                                         |
+| --------------- | --------------- | ----------------------------------------------------------------------------------- |
+| `limit`         | `50`            | The most Movements on a page: an integer from 1 to 100                              |
+| `before`        | from the newest | A Movement id, a positive integer: only Movements with a smaller id are on the page |
+
+| Status | Body or error code                   | Meaning                                                       |
+| ------ | ------------------------------------ | ------------------------------------------------------------- |
+| `200`  | `{"movements":[],"nextBefore":null}` | A page of the history, empty if there are no Movements        |
+| `400`  | `VALIDATION_ERROR`                   | Invalid query parameters; `message` names them                |
+| `404`  | `NOT_FOUND`                          | There is no such Product, or the id is not a positive integer |
+
+Each Movement shows who recorded it:
+
+```json
+{
+  "movements": [
+    {
+      "id": 7,
+      "type": "receipt",
+      "quantity": 1.5,
+      "comment": "Invoice 42",
+      "createdAt": "2026-01-01T08:00:00.000Z",
+      "worker": { "id": 1, "email": "worker@example.com" }
+    }
+  ],
+  "nextBefore": 7
+}
+```
+
+To read all pages, send the first request without `before`. While `nextBefore` is not `null`, send its value as `before` in the next request, for example `GET /products/1/movements?before=7`. A `nextBefore` of `null` means that this was the last page. Movements recorded while you read do not shift the pages: none is repeated or skipped. To see the new ones, start again without `before`.
+
 ### Errors
 
 Other errors share one format:
@@ -265,7 +298,7 @@ Do not write a hash by hand: a malformed one makes login respond with `500` inst
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
 - Rate limits assume one server process without a reverse proxy. Behind a proxy, all clients would share one IP address and one limit; with several processes, each would count separately.
 - Blocking an account and changing or resetting a password are not available through the API. Until then, [block a Worker in the database](#blocking-a-worker).
-- A repeated request records a second Movement. If a response is lost, check the Product's stock level before sending the request again.
+- A repeated request records a second Movement. If a response is lost, check the [Product's history](#endpoints), not its stock level, before sending the request again: another Worker's Movement can change the stock level too.
 - The unit of a Product cannot be changed. If it was chosen wrongly, create a new Product with another SKU and the right unit. To give the new Product the original SKU, first change the SKU of the wrong one with `PATCH /products/:id`.
 - A Product cannot be deleted, so one created by mistake stays in the list.
 

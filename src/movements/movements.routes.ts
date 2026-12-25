@@ -3,8 +3,8 @@ import type { Db } from "../db.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { findProduct } from "../products/find-product.js";
 import { toApiQuantity } from "../quantity.js";
-import { parseBody } from "../validation.js";
-import { newMovementSchema } from "./movements.schemas.js";
+import { parseBody, parseQuery } from "../validation.js";
+import { historyPageSchema, newMovementSchema } from "./movements.schemas.js";
 
 const withWorker = {
   worker: { select: { id: true, email: true } },
@@ -46,6 +46,25 @@ export function movementRoutes(db: Db): Router {
     ]);
 
     res.status(201).json(toResponse(movement));
+  });
+
+  router.get("/products/:id/movements", async (req, res) => {
+    const product = await findProduct(db, req.params.id);
+
+    const { limit, before } = parseQuery(historyPageSchema, req.query);
+
+    // One more than the page holds shows whether there is a next page.
+    const found = await db.movement.findMany({
+      where: { productId: product.id, id: { lt: before } },
+      orderBy: { id: "desc" },
+      take: limit + 1,
+      include: withWorker,
+    });
+
+    const movements = found.slice(0, limit);
+    const nextBefore =
+      found.length > limit ? (movements.at(-1)?.id ?? null) : null;
+    res.json({ movements: movements.map(toResponse), nextBefore });
   });
 
   return router;
