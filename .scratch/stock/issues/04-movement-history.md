@@ -17,3 +17,4 @@
 - [ ] An unknown Product id, or one that is not a positive integer, gives `404 NOT_FOUND`.
 - [ ] The endpoint gives `401 UNAUTHORIZED` without a valid token.
 - [ ] The README describes the endpoint and how to read all pages.
+- [ ] The README advice for a lost response (Known limitations) says to check the Product's history, not its stock level, before sending the request again.
