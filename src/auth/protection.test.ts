@@ -7,6 +7,7 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   it,
@@ -36,6 +37,10 @@ describe("protection by default", () => {
 
   beforeAll(async () => {
     testDb = await createTestDb();
+  });
+
+  // The rate limit counters belong to the app, so each test gets its own.
+  beforeEach(() => {
     app = createApp(testDb.db, TEST_JWT_SECRET);
   });
 

@@ -5,13 +5,17 @@ import { Prisma } from "../generated/prisma/client.js";
 import { parseBody } from "../validation.js";
 import { loginSchema, registrationSchema } from "./auth.schemas.js";
 import { hashPassword, verifyPassword } from "./password.js";
+import { limitFailedLogins, limitRegistrations } from "./rate-limits.js";
 import { createSession } from "./sessions.js";
 
 /** The auth endpoints that work without a token. */
 export function publicAuthRoutes(db: Db, jwtSecret: string): Router {
   const router = Router();
 
-  router.post("/auth/register", express.json(), async (req, res) => {
+  // Each limiter comes first, so that a limited request costs no parsing or
+  // password hashing and one with a malformed body still counts.
+  router.post("/auth/register", limitRegistrations(), express.json());
+  router.post("/auth/register", async (req, res) => {
     const { email, password } = parseBody(registrationSchema, req.body);
 
     const passwordHash = await hashPassword(password);
@@ -34,7 +38,8 @@ export function publicAuthRoutes(db: Db, jwtSecret: string): Router {
     }
   });
 
-  router.post("/auth/login", express.json(), async (req, res) => {
+  router.post("/auth/login", limitFailedLogins(), express.json());
+  router.post("/auth/login", async (req, res) => {
     const { email, password } = parseBody(loginSchema, req.body);
 
     const worker = await db.worker.findUnique({ where: { email } });

@@ -68,6 +68,21 @@ Without a valid token the response is `401 UNAUTHORIZED`, also for paths that do
 
 Endpoints are protected by default: in `src/app.ts`, everything mounted after the `authenticate` middleware requires a token without any code of its own. To make an endpoint public, mount it before the middleware.
 
+### Rate limits
+
+Login and registration are limited for each IP address, separately from each other. Other endpoints are not limited.
+
+| Endpoint              | Limit                            | What counts                          |
+| --------------------- | -------------------------------- | ------------------------------------ |
+| `POST /auth/login`    | 10 failed attempts in 15 minutes | Only `INVALID_CREDENTIALS` responses |
+| `POST /auth/register` | 10 requests in an hour           | Every request, whatever its outcome  |
+
+Over the limit the response is `429 TOO_MANY_REQUESTS`, for login even with correct credentials, until the window ends. The window starts with the first request and does not move.
+
+- Login requests still in progress also count until they finish, so more than 10 at the same moment from one address can be limited. So do requests that the client aborts.
+- IPv6 addresses in the same /56 network share one limit.
+- The counters are kept in the memory of the server process: a restart resets them.
+
 ### Endpoints
 
 `GET /health` checks that the server can query the database. It is public.
@@ -131,11 +146,13 @@ Codes that are not specific to one endpoint (the ones about the body apply only 
 | `401`  | `UNAUTHORIZED`      | A protected endpoint or an unknown path was requested without a valid token |
 | `404`  | `NOT_FOUND`         | The path does not exist                                                     |
 | `413`  | `PAYLOAD_TOO_LARGE` | The body is larger than 100 KB                                              |
+| `429`  | `TOO_MANY_REQUESTS` | Too many failed logins or registrations from one IP address                 |
 | `500`  | `INTERNAL_ERROR`    | Unexpected server error                                                     |
 
 ## Known limitations
 
 - Registration is open: anyone who can reach the API can create an account. Close registration before exposing the API to the internet.
+- Rate limits assume one server process without a reverse proxy. Behind a proxy, all clients would share one IP address and one limit; with several processes, each would count separately.
 
 ## Decisions
 
