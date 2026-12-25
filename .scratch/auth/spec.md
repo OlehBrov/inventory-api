@@ -1,6 +1,6 @@
 # Worker authentication
 
-Status: ready-for-agent
+Status: done
 
 Uses the vocabulary of `GLOSSARY.md`. The session design is recorded in ADR-0002 (revocable JWT sessions).
 

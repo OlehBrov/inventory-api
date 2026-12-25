@@ -1,6 +1,6 @@
 # Stock keeping
 
-Status: ready-for-agent
+Status: done
 
 Uses the vocabulary of `GLOSSARY.md`. The storage of stock levels and quantities is recorded in ADR-0003 (stored stock level).
 
